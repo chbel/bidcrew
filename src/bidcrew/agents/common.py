@@ -49,7 +49,8 @@ def call_agent(
     try:
         result = rt.llm.complete(messages, agent=agent, json_mode=True)
         data = validate(parse_json(result.text))
-        return AgentOutput(data, source="cache" if result.cached else "llm", model=result.model)
+        source = "cache" if result.cached else ("fake" if result.model.startswith("fake/") else "llm")
+        return AgentOutput(data, source=source, model=result.model)
     except BudgetExceeded as exc:
         warning = f"{agent}: LLM budget exhausted ({exc}); used offline heuristic"
     except LLMError as exc:

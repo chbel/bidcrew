@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from .agents.extractor import run_extractor
 from .agents.judge import run_judge
 from .agents.planner import run_planner
+from .agents.retriever import run_retriever
 from .guardrails import sanitize_document
 from .runtime import Runtime
 from .schemas import Chunk, Requirement, SecurityFinding
@@ -85,6 +86,15 @@ def make_nodes(rt: Runtime) -> dict[str, Callable[[BidState], dict]]:
             "_step": {"source": ",".join(sources), "requirements": len(reqs)},
         }
 
+    def retriever(state: BidState) -> dict:
+        reqs = [Requirement(**r) for r in state["requirements"]]
+        evidence, warnings, stats = run_retriever(rt, reqs)
+        return {
+            "evidence": {k: [c.model_dump() for c in v] for k, v in evidence.items()},
+            "warnings": warnings,
+            "_step": stats,
+        }
+
     def judge(state: BidState) -> dict:
         reqs = [Requirement(**r) for r in state["requirements"]]
         evidence = {k: [Chunk(**c) for c in v] for k, v in (state.get("evidence") or {}).items()}
@@ -97,7 +107,13 @@ def make_nodes(rt: Runtime) -> dict[str, Callable[[BidState], dict]]:
             "_step": {"source": source},
         }
 
-    return {"guard": lambda s: guard_node(s), "planner": planner, "extractor": extractor, "judge": judge}
+    return {
+        "guard": lambda s: guard_node(s),
+        "planner": planner,
+        "extractor": extractor,
+        "retriever": retriever,
+        "judge": judge,
+    }
 
 
 def build_graph(rt: Runtime, checkpointer: Any | None = None):
@@ -108,6 +124,7 @@ def build_graph(rt: Runtime, checkpointer: Any | None = None):
     g.add_edge(START, "guard")
     g.add_edge("guard", "planner")
     g.add_edge("planner", "extractor")
-    g.add_edge("extractor", "judge")
+    g.add_edge("extractor", "retriever")
+    g.add_edge("retriever", "judge")
     g.add_edge("judge", END)
     return g.compile(checkpointer=checkpointer or InMemorySaver())
