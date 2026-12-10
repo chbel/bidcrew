@@ -10,13 +10,17 @@ from typing import Annotated, Any, TypedDict
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from .agents.critic import run_critic
 from .agents.extractor import run_extractor
 from .agents.judge import run_judge
 from .agents.planner import run_planner
 from .agents.retriever import run_retriever
+from .agents.writer import run_writer, strip_sentences
 from .guardrails import sanitize_document
 from .runtime import Runtime
 from .schemas import Chunk, Requirement, SecurityFinding
+
+MAX_REVISIONS = 2  # Critic -> Writer loops
 
 
 class BidState(TypedDict, total=False):
@@ -31,6 +35,10 @@ class BidState(TypedDict, total=False):
     evidence: dict[str, list[dict]]
     matrix: list[dict]
     risks: list[dict]
+    draft: dict
+    critique: list[dict]
+    revisions: int
+    removed_claims: list[dict]
     warnings: Annotated[list[str], operator.add]
     steps: Annotated[list[dict], operator.add]
 
@@ -107,13 +115,49 @@ def make_nodes(rt: Runtime) -> dict[str, Callable[[BidState], dict]]:
             "_step": {"source": source},
         }
 
+    def writer(state: BidState) -> dict:
+        critique = state.get("critique") or []
+        out = run_writer(
+            rt,
+            outline=state["plan"]["proposal_outline"],
+            matrix=state["matrix"],
+            requirements=state["requirements"],
+            evidence=state.get("evidence") or {},
+            previous_draft=state.get("draft") if critique else None,
+            feedback=critique,
+        )
+        revisions = state.get("revisions", 0) + (1 if critique else 0)
+        return {
+            "draft": out.data,
+            "revisions": revisions,
+            "warnings": [out.warning] if out.warning else [],
+            "_step": {"source": out.source, "revision": revisions},
+        }
+
+    def critic(state: BidState) -> dict:
+        issues, notes, warning, source = run_critic(rt, state["draft"], state.get("evidence") or {})
+        update: dict[str, Any] = {"critique": issues, "warnings": [warning] if warning else []}
+        if issues and state.get("revisions", 0) >= MAX_REVISIONS:
+            # Out of revisions: unsupported claims never reach the human reviewer.
+            update["draft"] = strip_sentences(state["draft"], {i["sentence"] for i in issues})
+            update["removed_claims"] = issues
+            update["critique"] = []
+        update["_step"] = {"source": source, "unsupported": len(issues), "notes": notes[:200]}
+        return update
+
     return {
         "guard": lambda s: guard_node(s),
         "planner": planner,
         "extractor": extractor,
         "retriever": retriever,
         "judge": judge,
+        "writer": writer,
+        "critic": critic,
     }
+
+
+def after_critic(state: BidState) -> str:
+    return "writer" if state.get("critique") else "done"
 
 
 def build_graph(rt: Runtime, checkpointer: Any | None = None):
@@ -126,5 +170,7 @@ def build_graph(rt: Runtime, checkpointer: Any | None = None):
     g.add_edge("planner", "extractor")
     g.add_edge("extractor", "retriever")
     g.add_edge("retriever", "judge")
-    g.add_edge("judge", END)
+    g.add_edge("judge", "writer")
+    g.add_edge("writer", "critic")
+    g.add_conditional_edges("critic", after_critic, {"writer": "writer", "done": END})
     return g.compile(checkpointer=checkpointer or InMemorySaver())
