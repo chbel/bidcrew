@@ -33,6 +33,10 @@ class Tracer:
     ) -> Iterator[Observation]:
         yield Observation()
 
+    def run_span(self, run_id: str, name: str, input: Any = None) -> Any:
+        """Root observation of one graph invocation; all invocations of a run share one trace."""
+        return self.span(name, as_type="chain", input=input, metadata={"run_id": run_id})
+
     def trace_url(self) -> str | None:
         return None
 
@@ -126,6 +130,20 @@ class LangfuseTracer(Tracer):
             raise
         else:
             cm.__exit__(None, None, None)
+
+    def run_span(self, run_id: str, name: str, input: Any = None) -> Any:
+        try:
+            trace_id = self._client.create_trace_id(seed=run_id)
+        except Exception:  # noqa: BLE001
+            return self.span(name, as_type="chain", input=input, metadata={"run_id": run_id})
+        self._last_trace_id = trace_id
+        return self.span(
+            name,
+            as_type="chain",
+            input=input,
+            metadata={"run_id": run_id},
+            trace_context={"trace_id": trace_id},
+        )
 
     def trace_url(self) -> str | None:
         try:

@@ -5,10 +5,12 @@ from __future__ import annotations
 import operator
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Annotated, Any, TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
 from .agents.critic import run_critic
 from .agents.extractor import run_extractor
@@ -16,6 +18,7 @@ from .agents.judge import run_judge
 from .agents.planner import run_planner
 from .agents.retriever import run_retriever
 from .agents.writer import run_writer, strip_sentences
+from .export import build_export
 from .guardrails import sanitize_document
 from .runtime import Runtime
 from .schemas import Chunk, Requirement, SecurityFinding
@@ -39,6 +42,8 @@ class BidState(TypedDict, total=False):
     critique: list[dict]
     revisions: int
     removed_claims: list[dict]
+    approval: dict
+    export_markdown: str
     warnings: Annotated[list[str], operator.add]
     steps: Annotated[list[dict], operator.add]
 
@@ -160,6 +165,42 @@ def after_critic(state: BidState) -> str:
     return "writer" if state.get("critique") else "done"
 
 
+def make_approval_node(rt: Runtime) -> Callable[[BidState], dict]:
+    def approval(state: BidState) -> dict:
+        # Pauses the graph until a human decides (resumed with Command(resume={...})).
+        decision = interrupt(
+            {
+                "question": "Approve the compliance matrix, draft and risks for export?",
+                "requirements": len(state.get("requirements") or []),
+                "risks": len(state.get("risks") or []),
+            }
+        )
+        if not isinstance(decision, dict):
+            decision = {"approved": bool(decision)}
+        record = {
+            "approved": bool(decision.get("approved")),
+            "reviewer": str(decision.get("reviewer") or "anonymous")[:100],
+            "comment": str(decision.get("comment") or "")[:1000],
+            "decided_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+        }
+        with rt.tracer.span(
+            "human:approval", as_type="guardrail", input={"run_id": state.get("run_id")}
+        ) as obs:
+            obs.update(output=record)
+        return {"approval": record, "steps": [{"agent": "human_approval", "approved": record["approved"]}]}
+
+    return approval
+
+
+def after_approval(state: BidState) -> str:
+    return "export" if state["approval"]["approved"] else "rejected"
+
+
+def export_node(state: BidState) -> dict:
+    markdown = build_export(dict(state))
+    return {"export_markdown": markdown, "_step": {"chars": len(markdown)}}
+
+
 def build_graph(rt: Runtime, checkpointer: Any | None = None):
     nodes = make_nodes(rt)
     g = StateGraph(BidState)
@@ -172,5 +213,9 @@ def build_graph(rt: Runtime, checkpointer: Any | None = None):
     g.add_edge("retriever", "judge")
     g.add_edge("judge", "writer")
     g.add_edge("writer", "critic")
-    g.add_conditional_edges("critic", after_critic, {"writer": "writer", "done": END})
+    g.add_conditional_edges("critic", after_critic, {"writer": "writer", "done": "approval"})
+    g.add_node("approval", make_approval_node(rt))
+    g.add_node("export", traced(rt, "export", export_node))
+    g.add_conditional_edges("approval", after_approval, {"export": "export", "rejected": END})
+    g.add_edge("export", END)
     return g.compile(checkpointer=checkpointer or InMemorySaver())
