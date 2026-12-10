@@ -45,7 +45,7 @@ def test_llm_requirements_are_grounded_and_missing_clauses_added_back():
     assert "bonus" not in texts
     assert any("not found in the tender" in w for w in warnings)
     assert {g["clause"] for g in GOLD["requirements"]} <= {r.clause for r in reqs}
-    assert sources == ["llm"]
+    assert sources == ["fake"]
     assert [r.id for r in reqs][:2] == ["R-01", "R-02"]
 
 
@@ -83,5 +83,6 @@ def test_graph_runs_guard_planner_extractor_judge_with_tracing():
     )
     assert len(state["matrix"]) == len(GOLD["requirements"])
     assert state["security_findings"]
-    assert [s["agent"] for s in state["steps"]][:4] == ["guard", "planner", "extractor", "judge"]
-    assert {"agent:guard", "agent:planner", "agent:extractor", "agent:judge"} <= set(rt.tracer.names())
+    agents = ["guard", "planner", "extractor", "retriever", "judge"]
+    assert [s["agent"] for s in state["steps"]][:5] == agents
+    assert {f"agent:{a}" for a in agents} <= set(rt.tracer.names())
