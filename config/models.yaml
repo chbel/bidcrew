@@ -1,0 +1,45 @@
+# BidCrew model configuration.
+# Every model ID MUST end with ":free" (enforced at startup and in tests).
+# Free models on OpenRouter change often: check https://openrouter.ai/models?q=free
+# and edit this list; no code change is needed.
+
+provider: openrouter
+base_url: https://openrouter.ai/api/v1
+
+# Ordered fallback chain: if a model fails (rate limit, error, bad output),
+# the next one is tried.
+fallback_chain:
+  - meta-llama/llama-3.3-70b-instruct:free
+  - deepseek/deepseek-chat-v3-0324:free
+  - mistralai/mistral-small-3.2-24b-instruct:free
+  - qwen/qwen-2.5-72b-instruct:free
+
+# Optional per-agent preferred model (tried first, then the fallback chain).
+agents:
+  planner: mistralai/mistral-small-3.2-24b-instruct:free
+  extractor: meta-llama/llama-3.3-70b-instruct:free
+  retriever: mistralai/mistral-small-3.2-24b-instruct:free
+  writer: deepseek/deepseek-chat-v3-0324:free
+  critic: meta-llama/llama-3.3-70b-instruct:free
+  judge: meta-llama/llama-3.3-70b-instruct:free
+
+generation:
+  temperature: 0.1
+  max_tokens: 2500
+  timeout_seconds: 90
+
+# OpenRouter free tier: 20 requests/minute and 50/day.
+# We stay slightly below to leave a safety margin.
+limits:
+  requests_per_minute: 18
+  requests_per_day: 45
+  max_calls_per_run: 15
+
+retries:
+  max_attempts_per_model: 3
+  backoff_base_seconds: 2
+  backoff_max_seconds: 30
+
+cache:
+  enabled: true
+  ttl_days: 30
