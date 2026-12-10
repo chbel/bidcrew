@@ -1,0 +1,31 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repository.
+# Secrets marked "sync: false" are asked for once in the Render dashboard; they are never stored in git.
+services:
+  - type: web
+    name: bidcrew
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: VECTOR_STORE
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: EMBEDDER
+        value: fastembed
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_BASE_URL
+        value: https://cloud.langfuse.com
+      - key: APP_ACCESS_TOKEN
+        generateValue: true
