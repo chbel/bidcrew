@@ -29,3 +29,24 @@ jobs:
           ruff format --check .
       - name: Tests (fake LLM, no network calls)
         run: pytest
+      - name: Evals (requirement recall, citation accuracy, injection)
+        run: python -m bidcrew.evals
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: evals/report.json
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t bidcrew:ci .
+      - name: Smoke test (offline mode)
+        run: |
+          docker run -d --name bidcrew -p 8000:8000 -e LLM_PROVIDER=fake -e VECTOR_STORE=memory -e EMBEDDER=hashing bidcrew:ci
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/healthz && exit 0; sleep 2; done
+          docker logs bidcrew; exit 1
