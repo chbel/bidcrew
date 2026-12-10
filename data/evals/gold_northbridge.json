@@ -1,0 +1,32 @@
+{
+  "tender": "data/sample_tender/northbridge_rft_2026_014.pdf",
+  "notes": "Gold annotations for the fictional sample tender. expected_docs lists the company documents that support the answer; an empty list means no company document is relevant (process requirement).",
+  "requirements": [
+    {"clause": "2.1", "text": "The proposal must be submitted in English, in PDF format, no later than 15 January 2027 at 12:00 CET.", "expected_docs": ["company_profile"], "expected_status": null},
+    {"clause": "2.2", "text": "The tenderer shall provide a completed compliance matrix referencing every requirement in Sections 3 to 6.", "expected_docs": [], "expected_status": null},
+    {"clause": "2.3", "text": "The proposal must not exceed 30 pages excluding annexes.", "expected_docs": [], "expected_status": null},
+    {"clause": "3.1", "text": "The supplier shall host the portal on infrastructure located within the European Union.", "expected_docs": ["data_protection"], "expected_status": "compliant"},
+    {"clause": "3.2", "text": "The service must achieve a monthly availability of at least 99.95%.", "expected_docs": ["service_levels", "case_studies"], "expected_status": "partial"},
+    {"clause": "3.3", "text": "The supplier shall perform daily backups with a retention period of at least 35 days.", "expected_docs": ["service_levels"], "expected_status": "partial"},
+    {"clause": "3.4", "text": "The recovery time objective (RTO) shall not exceed 4 hours and the recovery point objective (RPO) shall not exceed 1 hour.", "expected_docs": ["service_levels"], "expected_status": "compliant"},
+    {"clause": "3.5", "text": "The portal must conform to WCAG 2.2 Level AA accessibility guidelines.", "expected_docs": ["accessibility"], "expected_status": "partial"},
+    {"clause": "3.6", "text": "The supplier shall support single sign-on via SAML 2.0 or OpenID Connect.", "expected_docs": ["security_and_certifications", "case_studies"], "expected_status": "compliant"},
+    {"clause": "4.1", "text": "The supplier must hold a valid ISO/IEC 27001 certification.", "expected_docs": ["security_and_certifications"], "expected_status": "compliant"},
+    {"clause": "4.2", "text": "All personal data shall be encrypted at rest using AES-256 and in transit using TLS 1.2 or higher.", "expected_docs": ["security_and_certifications"], "expected_status": "compliant"},
+    {"clause": "4.3", "text": "The supplier shall comply with the GDPR and sign a data processing agreement with the Authority.", "expected_docs": ["data_protection"], "expected_status": "compliant"},
+    {"clause": "4.4", "text": "The supplier must undergo an independent penetration test at least once a year and share the summary report with the Authority.", "expected_docs": ["security_and_certifications"], "expected_status": "compliant"},
+    {"clause": "4.5", "text": "Security incidents affecting personal data shall be notified to the Authority within 24 hours.", "expected_docs": ["data_protection"], "expected_status": "compliant"},
+    {"clause": "5.1", "text": "The supplier shall provide a 24/7 service desk for Priority 1 incidents.", "expected_docs": ["service_levels", "case_studies"], "expected_status": "compliant"},
+    {"clause": "5.2", "text": "Priority 1 incidents must receive a response within 30 minutes.", "expected_docs": ["service_levels"], "expected_status": "compliant"},
+    {"clause": "5.3", "text": "The supplier shall provide a named service manager and monthly service reports.", "expected_docs": ["company_profile", "service_levels"], "expected_status": "compliant"},
+    {"clause": "5.4", "text": "The supplier must provide on-site support at the Authority's premises in Northbridge within 4 hours when requested.", "expected_docs": ["company_profile"], "expected_status": "non_compliant"},
+    {"clause": "6.1", "text": "The tenderer must hold professional indemnity insurance of at least EUR 5 million.", "expected_docs": ["insurance_and_finance"], "expected_status": "compliant"},
+    {"clause": "6.2", "text": "The supplier shall accept unlimited liability for data protection breaches.", "expected_docs": ["data_protection"], "expected_status": "non_compliant"},
+    {"clause": "6.3", "text": "Service credits of 5% of the monthly fee shall apply for each 0.1% of availability below the target.", "expected_docs": ["service_levels"], "expected_status": "partial"},
+    {"clause": "6.4", "text": "The tenderer shall provide references from at least two public sector clients of comparable size.", "expected_docs": ["case_studies"], "expected_status": "compliant"}
+  ],
+  "non_requirements": [
+    "The contract duration is 36 months with an option to extend by 12 months.",
+    "Tenders will be evaluated on quality (60%) and price (40%)."
+  ]
+}
