@@ -10,6 +10,9 @@ from .llm import LLM, FakeLLM
 from .llm.cache import ResponseCache
 from .llm.openrouter import OpenRouterLLM
 from .llm.ratelimit import RateLimiter
+from .rag.embeddings import build_embedder
+from .rag.search import DocSearch, LocalDocSearch, ensure_index
+from .rag.store import InMemoryStore, SupabaseStore
 from .tracing import Tracer, build_tracer
 
 
@@ -19,6 +22,7 @@ class Runtime:
     models: ModelConfig
     llm: LLM
     tracer: Tracer
+    search: DocSearch | None = None
     limiter: RateLimiter | None = None
     extras: dict[str, Any] = field(default_factory=dict)
 
@@ -48,4 +52,23 @@ def build_runtime(settings: Settings | None = None, models: ModelConfig | None =
         llm: LLM = OpenRouterLLM(models, settings.openrouter_api_key or "", cache, limiter, tracer)
     else:
         llm = FakeLLM()
-    return Runtime(settings=settings, models=models, llm=llm, tracer=tracer, limiter=limiter)
+    return Runtime(
+        settings=settings,
+        models=models,
+        llm=llm,
+        tracer=tracer,
+        limiter=limiter,
+        search=build_search(settings),
+    )
+
+
+def build_search(settings: Settings, index: bool = True) -> LocalDocSearch:
+    """Vector store + embedder; indexes the company documents (idempotent upsert)."""
+    embedder = build_embedder(settings.embedder, str(settings.cache_dir / "models"))
+    if settings.vector_store == "supabase":
+        store = SupabaseStore(settings.supabase_url or "", settings.supabase_key or "")
+    else:
+        store = InMemoryStore()
+    if index:
+        ensure_index(store, embedder)
+    return LocalDocSearch(store, embedder)
