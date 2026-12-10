@@ -83,6 +83,7 @@ class Settings:
     openrouter_api_key: str | None
     models_config: Path
     cache_dir: Path
+    model_cache_dir: Path
     vector_store: str
     supabase_url: str | None
     supabase_key: str | None
@@ -111,6 +112,9 @@ class Settings:
             openrouter_api_key=key,
             models_config=Path(env.get("MODELS_CONFIG") or ROOT / "config" / "models.yaml"),
             cache_dir=Path(env.get("CACHE_DIR") or ROOT / ".cache"),
+            model_cache_dir=Path(
+                env.get("MODEL_CACHE_DIR") or Path(env.get("CACHE_DIR") or ROOT / ".cache") / "models"
+            ),
             vector_store=store,
             supabase_url=env.get("SUPABASE_URL") or None,
             supabase_key=env.get("SUPABASE_SERVICE_ROLE_KEY") or None,

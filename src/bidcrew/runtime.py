@@ -64,7 +64,7 @@ def build_runtime(settings: Settings | None = None, models: ModelConfig | None =
 
 def build_search(settings: Settings, index: bool = True) -> LocalDocSearch:
     """Vector store + embedder; indexes the company documents (idempotent upsert)."""
-    embedder = build_embedder(settings.embedder, str(settings.cache_dir / "models"))
+    embedder = build_embedder(settings.embedder, str(settings.model_cache_dir))
     if settings.vector_store == "supabase":
         store = SupabaseStore(settings.supabase_url or "", settings.supabase_key or "")
     else:
