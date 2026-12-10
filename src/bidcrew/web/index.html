@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BidCrew</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6478; --line:#dde2ea; --bg:#f6f7fa; --accent:#2457d6;
+          --ok:#1f7a4d; --part:#a86400; --bad:#b42318; --unk:#5b6478; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 24px; display:flex; gap:16px; align-items:center; }
+  header h1 { font-size:18px; margin:0; }
+  header .meta { color:var(--muted); font-size:13px; margin-left:auto; }
+  main { max-width:1180px; margin:0 auto; padding:20px 24px 60px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; padding:7px 14px; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], input[type=password], textarea { font:inherit; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  textarea { width:100%; min-height:60px; }
+  .status { font-weight:600; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+  .tabs button { background:none; color:var(--muted); border:none; border-bottom:2px solid transparent; border-radius:0; }
+  .tabs button.active { color:var(--ink); border-bottom-color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  td:nth-child(-n+2) { white-space:nowrap; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; color:#fff; white-space:nowrap; }
+  .compliant { background:var(--ok); } .partial { background:var(--part); } .non_compliant { background:var(--bad); } .unknown { background:var(--unk); }
+  .high { background:var(--bad); } .medium { background:var(--part); } .low { background:var(--unk); }
+  code, .cite { font-family:ui-monospace, monospace; font-size:12px; background:#eef1f6; padding:1px 5px; border-radius:4px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .draft h2 { font-size:16px; margin:18px 0 6px; } .draft h1 { font-size:19px; }
+  .warn { color:var(--part); }
+  .hidden { display:none; }
+  ul.steps { list-style:none; padding:0; margin:0; } ul.steps li { padding:3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BidCrew</h1>
+  <span class="muted">Tender in, compliance matrix + cited draft + risks out</span>
+  <span class="meta" id="meta"></span>
+</header>
+<main>
+  <section class="card" id="auth-card" hidden>
+    <div class="row">
+      <label for="token">Access token</label>
+      <input type="password" id="token" placeholder="APP_ACCESS_TOKEN">
+      <button class="secondary" id="save-token">Save</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <input type="file" id="file" accept="application/pdf">
+      <button id="upload">Analyse uploaded PDF</button>
+      <span class="muted">or</span>
+      <button class="secondary" id="sample">Use the sample tender</button>
+      <span class="status" id="status"></span>
+    </div>
+    <p class="muted" id="error"></p>
+  </section>
+
+  <section id="results" class="hidden">
+    <section class="card" id="approval-card">
+      <h2 style="margin-top:0;font-size:16px">Human approval</h2>
+      <p class="muted">Nothing is exported until a person approves the matrix, draft and risks below.</p>
+      <div class="row" style="margin-bottom:8px">
+        <input type="text" id="reviewer" placeholder="Your name">
+      </div>
+      <textarea id="comment" placeholder="Comment (optional)"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="approve">Approve and export</button>
+        <button class="danger" id="reject">Reject</button>
+        <button class="secondary hidden" id="download">Download bid pack (.md)</button>
+        <span id="approval-state" class="status"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tabs" id="tabs">
+        <button data-tab="matrix" class="active">Compliance matrix</button>
+        <button data-tab="draft">Draft proposal</button>
+        <button data-tab="risks">Risks</button>
+        <button data-tab="security">Security</button>
+        <button data-tab="trace">Agent steps</button>
+      </div>
+      <div id="tab-matrix"></div>
+      <div id="tab-draft" class="draft hidden"></div>
+      <div id="tab-risks" class="hidden"></div>
+      <div id="tab-security" class="hidden"></div>
+      <div id="tab-trace" class="hidden"></div>
+    </section>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LABEL = {compliant:"Compliant", partial:"Partial", non_compliant:"Non-compliant", unknown:"To confirm"};
+let runId = null, timer = null;
+
+function headers(extra = {}) {
+  const t = localStorage.getItem("bidcrew-token");
+  return t ? {...extra, "X-Access-Token": t} : extra;
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, {...opts, headers: headers(opts.headers || {})});
+  if (res.status === 401) { $("auth-card").hidden = false; throw new Error("Access token required"); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+  return res;
+}
+
+async function loadConfig() {
+  try {
+    const cfg = await (await api("/api/config")).json();
+    $("meta").textContent = `LLM: ${cfg.llm_provider} · store: ${cfg.vector_store} · tracing: ${cfg.tracing ? "Langfuse" : "off"}`
+      + (cfg.usage.limit_per_day ? ` · requests today: ${cfg.usage.used_today}/${cfg.usage.limit_per_day}` : "");
+  } catch (e) { $("meta").textContent = e.message; }
+}
+
+async function start(useSample) {
+  $("error").textContent = "";
+  const form = new FormData();
+  if (useSample) form.append("use_sample", "true");
+  else if ($("file").files[0]) form.append("file", $("file").files[0]);
+  else { $("error").textContent = "Choose a PDF first."; return; }
+  try {
+    const {run_id} = await (await api("/api/runs", {method: "POST", body: form})).json();
+    runId = run_id; $("results").classList.add("hidden"); poll();
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const run = await (await api(`/api/runs/${runId}`)).json();
+    render(run);
+    if (["queued", "running", "finalising"].includes(run.status)) timer = setTimeout(poll, 1500);
+    else loadConfig();
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+function cites(list) { return (list || []).map((c) => `<span class="cite">${esc(c)}</span>`).join(" "); }
+
+function markdown(md) {
+  return esc(md).split("\n").map((l) => {
+    if (l.startsWith("## ")) return `<h2>${l.slice(3)}</h2>`;
+    if (l.startsWith("# ")) return `<h1>${l.slice(2)}</h1>`;
+    if (l.startsWith("- ")) return `<li>${l.slice(2)}</li>`;
+    return l ? `<p>${l}</p>` : "";
+  }).join("").replace(/\[([a-z0-9_\-]+#c\d+)\]/g, '<span class="cite">$1</span>');
+}
+
+function render(run) {
+  const busy = {queued: "Queued…", running: "Agents working…", finalising: "Finalising…"};
+  $("status").textContent = busy[run.status] || run.status.replace("_", " ");
+  if (run.error) $("error").textContent = run.error;
+  if (!run.matrix.length) return;
+  $("results").classList.remove("hidden");
+
+  $("tab-matrix").innerHTML = `<p class="muted">${esc(run.plan.title)} — ${esc(run.plan.buyer)} — deadline ${esc(run.plan.deadline)}</p>
+    <table><tr><th>ID</th><th>Clause</th><th>Requirement</th><th>Status</th><th>Justification</th><th>Evidence</th></tr>` +
+    run.matrix.map((r) => `<tr><td>${esc(r.requirement_id)}</td><td>${esc(r.clause)}</td><td>${esc(r.requirement)}</td>
+      <td><span class="pill ${esc(r.status)}">${LABEL[r.status] || esc(r.status)}</span></td>
+      <td>${esc(r.justification)}</td><td>${cites(r.citations)}</td></tr>`).join("") + "</table>";
+
+  $("tab-draft").innerHTML = markdown(run.draft_markdown) +
+    (run.removed_claims.length ? `<h2>Claims removed by the Critic</h2><ul>${run.removed_claims.map((c) => `<li>${esc(c.sentence)} <span class="muted">(${esc(c.reason)})</span></li>`).join("")}</ul>` : "") +
+    `<p class="muted">Critic revision loops: ${run.revisions} (max 2)</p>`;
+
+  $("tab-risks").innerHTML = "<table><tr><th>Severity</th><th>Risk</th><th>Detail</th><th>Mitigation</th></tr>" +
+    run.risks.map((r) => `<tr><td><span class="pill ${esc(r.severity)}">${esc(r.severity)}</span></td><td>${esc(r.title)}</td>
+      <td>${esc(r.detail)}</td><td>${esc(r.mitigation)}</td></tr>`).join("") + "</table>";
+
+  $("tab-security").innerHTML = run.security_findings.length
+    ? "<table><tr><th>Kind</th><th>Detail</th><th>Excerpt (removed before any model saw it)</th></tr>" +
+      run.security_findings.map((f) => `<tr><td>${esc(f.kind)}</td><td>${esc(f.detail)}</td><td><code>${esc(f.excerpt)}</code></td></tr>`).join("") + "</table>"
+    : "<p>No hidden text or prompt injection found.</p>";
+
+  $("tab-trace").innerHTML = (run.trace_url ? `<p><a href="${esc(run.trace_url)}" target="_blank" rel="noopener">Open the Langfuse trace</a></p>` : "") +
+    "<ul class='steps'>" + run.steps.map((s) => `<li><b>${esc(s.agent)}</b> <span class="muted">${esc(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== "agent"))))}</span></li>`).join("") + "</ul>" +
+    (run.warnings.length ? "<h3>Warnings</h3><ul>" + run.warnings.map((w) => `<li class="warn">${esc(w)}</li>`).join("") + "</ul>" : "");
+
+  const waiting = run.status === "awaiting_approval";
+  $("approve").disabled = $("reject").disabled = !waiting;
+  $("download").classList.toggle("hidden", !run.export_ready);
+  $("approval-state").textContent = run.approval
+    ? `${run.approval.approved ? "Approved" : "Rejected"} by ${run.approval.reviewer} (${run.approval.decided_at})` : "";
+}
+
+async function decide(approved) {
+  try {
+    await api(`/api/runs/${runId}/decision`, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({approved, reviewer: $("reviewer").value, comment: $("comment").value})});
+    poll();
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+async function download() {
+  const blob = await (await api(`/api/runs/${runId}/export`)).blob();
+  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: `bidcrew-${runId}.md`});
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+$("tabs").addEventListener("click", (e) => {
+  const tab = e.target.dataset.tab; if (!tab) return;
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  ["matrix", "draft", "risks", "security", "trace"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== tab));
+});
+$("upload").onclick = () => start(false);
+$("sample").onclick = () => start(true);
+$("approve").onclick = () => decide(true);
+$("reject").onclick = () => decide(false);
+$("download").onclick = download;
+$("save-token").onclick = () => { localStorage.setItem("bidcrew-token", $("token").value); $("auth-card").hidden = true; loadConfig(); };
+loadConfig();
+</script>
+</body>
+</html>
